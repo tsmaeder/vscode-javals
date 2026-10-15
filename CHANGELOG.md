@@ -4,7 +4,19 @@ All notable changes to the "vscode-javals" extension will be documented in this 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
-## [0.2.0]
+## [0.2.4]
+- Added document symbol support (outline / breadcrumbs)
+- Added call hierarchy support (prepare / incoming / outgoing)
+- Added Javadoc hover (signature plus Markdown-rendered Javadoc)
+- Added build-system importer scripts via `initializationOptions.importers` (Maven jar is the default)
+- Added Maven generated-source roots with configurable `maven.generatedSourceRules`
+- Changed metadata folder to `.javals`
+- Aligned `mbt.json` with the Metals V2 spec
+- Added `mbt.json` reload and input delta re-indexing
+- Stopped publishing diagnostics for attached sources
+- Added ECJ JPMS module support
+
+## [0.2.0] 2026-10-01
 - Added support for importing maven projects
 
 ## [0.1.1]
