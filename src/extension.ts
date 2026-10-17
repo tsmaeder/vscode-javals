@@ -138,7 +138,11 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 				classIndexer: config.get<'asm' | 'turbine'>('backend.classIndexer', 'turbine'),
 				compiler: config.get<'javac' | 'ecj'>('backend.compiler', 'ecj'),
 			},
-			importers: config.get<Record<string, string>>('importers', { maven: 'mavenimporter.jar' }),
+			importers: config.get<Record<string, string>>('importers', {
+				maven: 'mavenimporter.jar',
+				gradle: 'gradle-extractor.jar',
+			}),
+
 			maven: {
 				generatedSourceRules: config.get<object[]>('maven.generatedSourceRules', []),
 			},

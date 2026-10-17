@@ -18,6 +18,7 @@ Expected layout:
     java-ls/
       target/java-ls.jar
       target/mavenimporter.jar
+      target/gradle-extractor.jar
 ```
 
 ## Build
@@ -34,8 +35,9 @@ Expected layout:
    mvn -pl java-ls -am package
    ```
 
-   Produces `../java-ls/java-ls/target/java-ls.jar` and
-   `../java-ls/java-ls/target/mavenimporter.jar` (copied beside the LS jar).
+   Produces `../java-ls/java-ls/target/java-ls.jar`,
+   `../java-ls/java-ls/target/mavenimporter.jar`, and
+   `../java-ls/java-ls/target/gradle-extractor.jar` (copied beside the LS jar).
 
 3. Compile the extension:
 
@@ -62,10 +64,11 @@ After changing the server, rebuild it with Maven and run **JavaLS: Restart Langu
 npm run package
 ```
 
-`vscode:prepublish` runs `npm run sync-server`, which copies both jars:
+`vscode:prepublish` runs `npm run sync-server`, which copies these jars:
 
 - `../java-ls/java-ls/target/java-ls.jar` → `./server/java-ls.jar`
 - `../java-ls/java-ls/target/mavenimporter.jar` → `./server/mavenimporter.jar`
+- `../java-ls/java-ls/target/gradle-extractor.jar` → `./server/gradle-extractor.jar`
 
 Override the source project with:
 
@@ -87,7 +90,7 @@ JAVALS_DEV_PROJECT=../some/other/path npm run sync-server
 | `javals.backend.sourceIndexer` | `turbine` | `javac` / `ecj` / `turbine` — compiler used when indexing sources |
 | `javals.backend.classIndexer` | `turbine` | `asm` / `turbine` — class-file reader for jars / JRT |
 | `javals.backend.compiler` | `ecj` | `javac` / `ecj` — compiler used for analysis |
-| `javals.importers` | `{ "maven": "mavenimporter.jar" }` | Map of arbitrary build-system id → importer script. Every entry runs at init. Relative paths resolve against the java-ls install directory. See [Import process](#import-process). |
+| `javals.importers` | `{ "maven": "mavenimporter.jar", "gradle": "gradle-extractor.jar" }` | Map of arbitrary build-system id → importer script. Every entry runs at init. Relative paths resolve against the java-ls install directory. See [Import process](#import-process). |
 | `javals.maven.generatedSourceRules` | `[]` | Extra Maven generated-source rules, or disable built-ins with `enabled: false` (restart required). See [Import process](#import-process). |
 
 ## Import process
@@ -98,8 +101,9 @@ workspace description (sources, jars, and classpath layout). On startup:
 
 1. If a root-level `mbt.json` exists in a workspace folder, that file is used as-is (no import).
 2. Otherwise the server runs each importer listed in `javals.importers` (default seeds
-   Maven; add any other id to run additional scripts).
-3. Each importer writes a fragment under `.javals/` (e.g. Maven: `.javals/mbt.json.maven`).
+   Maven and Gradle; add any other id to run additional scripts).
+3. Each importer writes a fragment under `.javals/` (e.g. Maven: `.javals/mbt.json.maven`,
+   Gradle: `.javals/mbt.json.gradle`).
 4. Fragments are merged into `.javals/mbt.json`, which the server then loads for indexing.
 5. If no `mbt.json` is found anywhere (root, `.javals/`, or `.metals/` fallback), indexing stays
    disabled.
@@ -108,8 +112,8 @@ workspace description (sources, jars, and classpath layout). On startup:
 
 `javals.importers` is a free-form map of build-system id → script string. Keys are not
 restricted: any id you add is run at workspace init and writes `.javals/mbt.json.<id>`.
-The default map seeds only `maven` → `mavenimporter.jar` (bundled beside `java-ls.jar`).
-Values are resolved as follows:
+The default map seeds `maven` → `mavenimporter.jar` and `gradle` → `gradle-extractor.jar`
+(both bundled beside `java-ls.jar`). Values are resolved as follows:
 
 | Value | Behavior |
 | --- | --- |
@@ -122,7 +126,7 @@ Examples:
 {
   "javals.importers": {
     "maven": "mavenimporter.jar",
-    "gradle": "/opt/tools/gradle-mbt-import.sh"
+    "gradle": "gradle-extractor.jar"
   }
 }
 ```
