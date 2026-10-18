@@ -4,6 +4,10 @@ All notable changes to the "vscode-javals" extension will be documented in this 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [0.2.5]
+- Added Gradle project importing with the bundled Gradle extractor
+- Updated Maven project importing to use the separately maintained Maven extractor
+
 ## [0.2.4]
 - Added document symbol support (outline / breadcrumbs)
 - Added call hierarchy support (prepare / incoming / outgoing)
