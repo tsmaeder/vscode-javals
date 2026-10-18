@@ -3,7 +3,7 @@
 This directory ships the shaded JARs used in `bundled` mode:
 
 - `java-ls.jar` — language server
-- `mavenimporter.jar` — Maven → mbt.json importer (must sit next to `java-ls.jar`)
+- `maven-extractor.jar` — Maven → mbt.json importer (must sit next to `java-ls.jar`)
 - `gradle-extractor.jar` — Gradle → mbt.json importer (must sit next to `java-ls.jar`)
 
 The jars are NOT checked in. They are produced by the sibling

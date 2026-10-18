@@ -139,7 +139,7 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 				compiler: config.get<'javac' | 'ecj'>('backend.compiler', 'ecj'),
 			},
 			importers: config.get<Record<string, string>>('importers', {
-				maven: 'mavenimporter.jar',
+				maven: 'maven-extractor.jar',
 				gradle: 'gradle-extractor.jar',
 			}),
 

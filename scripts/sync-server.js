@@ -6,7 +6,7 @@
  *
  * SPDX-License-Identifier: MIT
  * 
- * Copies the shaded JavaLS, mavenimporter, and gradle-extractor jars from the
+ * Copies the shaded JavaLS, maven-extractor, and gradle-extractor jars from the
  * sibling Maven project into the extension's server/ directory so that
  * `vsce package` (and local runs in bundled mode) can ship/launch them. The
  * importers must sit next to java-ls.jar so ImporterJarLocator can find them.
@@ -27,7 +27,7 @@ const sourceTargetDir = path.resolve(
 );
 const targetDir = path.join(extensionRoot, 'server');
 
-const jars = ['java-ls.jar', 'mavenimporter.jar', 'gradle-extractor.jar'];
+const jars = ['java-ls.jar', 'maven-extractor.jar', 'gradle-extractor.jar'];
 
 const missing = jars.filter((name) => !fs.existsSync(path.join(sourceTargetDir, name)));
 if (missing.length > 0) {
