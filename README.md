@@ -36,8 +36,9 @@ Expected layout:
    ```
 
    Produces `../java-ls/java-ls/target/java-ls.jar`,
-   `../java-ls/java-ls/target/maven-extractor.jar`, and
-   `../java-ls/java-ls/target/gradle-extractor.jar` (copied beside the LS jar).
+   `../java-ls/java-ls/target/maven-extractor.jar`,
+   `../java-ls/java-ls/target/gradle-extractor.jar`, and tree-sitter platform
+   dirs (`windows-x64` / `linux-x64` / `macos-arm64`) beside the LS jar.
 
 3. Compile the extension:
 
@@ -64,11 +65,12 @@ After changing the server, rebuild it with Maven and run **JavaLS: Restart Langu
 npm run package
 ```
 
-`vscode:prepublish` runs `npm run sync-server`, which copies these jars:
+`vscode:prepublish` runs `npm run sync-server`, which copies these jars (and natives):
 
 - `../java-ls/java-ls/target/java-ls.jar` → `./server/java-ls.jar`
 - `../java-ls/java-ls/target/maven-extractor.jar` → `./server/maven-extractor.jar`
 - `../java-ls/java-ls/target/gradle-extractor.jar` → `./server/gradle-extractor.jar`
+- tree-sitter platform dirs (`windows-x64` / `linux-x64` / `macos-arm64`) → `./server/` (from `java-ls/target` or `java-indexing/target/natives`)
 
 Override the source project with:
 
@@ -83,7 +85,7 @@ JAVALS_DEV_PROJECT=../some/other/path npm run sync-server
 | `javals.serverMode` | `auto` | `auto` / `bundled` / `dev` — which jar to launch |
 | `javals.devProjectPath` | `../java-ls` | Sibling Maven project (relative to extension parent) |
 | `javals.javaHome` | _(empty)_ | Java 17+ home; else `JAVA_HOME` / `PATH` |
-| `javals.jvmArgs` | `[]` | Extra JVM args after required `--add-exports` / `--add-opens` |
+| `javals.jvmArgs` | `[]` | Extra JVM args after required `--enable-native-access` / `--add-exports` / `--add-opens`. The extension also sets `-Djavals.treeSitter.dir` (and `JAVALS_TREE_SITTER_DIR`) to the directory containing `java-ls.jar`. |
 | `javals.trace.server` | `off` | LSP trace level |
 | `javals.references.inJars` | `false` | Also search dependency sources jars when finding references |
 | `javals.references.inJdk` | `false` | Also search JDK sources when finding references |

@@ -21,6 +21,7 @@ import {
 import { resolveServerJar, ServerMode } from './serverResolver';
 
 const JAVAC_JVM_FLAGS: string[] = [
+	'--enable-native-access=ALL-UNNAMED',
 	'--add-exports', 'jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED',
 	'--add-exports', 'jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED',
 	'--add-exports', 'jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED',
@@ -109,8 +110,10 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 		return;
 	}
 
+	const jarDir = path.dirname(resolved.jarPath);
 	outputChannel?.appendLine(`[javals] mode=${resolved.mode} jar=${resolved.jarPath}`);
 	outputChannel?.appendLine(`[javals] java=${javaExe}`);
+	outputChannel?.appendLine(`[javals] treeSitter.dir=${jarDir}`);
 
 	const debugJvmArgs = debugWaitForDebugger
 		? [`-agentlib:jdwp=transport=dt_socket,quiet=y,server=y,suspend=y,address=*:${debugPort}`]
@@ -119,10 +122,23 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 		outputChannel?.appendLine(`[javals] debugger wait enabled on port ${debugPort}`);
 	}
 
-	const args = [...JAVAC_JVM_FLAGS, ...userJvmArgs, ...debugJvmArgs, '-jar', resolved.jarPath];
+	// tree-sitter natives live under {jarDir}/{os}-{arch}/; point the server at
+	// jarDir so TreeSitterNatives can resolve the host platform subdirectory.
+	const args = [
+		...JAVAC_JVM_FLAGS,
+		`-Djavals.treeSitter.dir=${jarDir}`,
+		...userJvmArgs,
+		...debugJvmArgs,
+		'-jar',
+		resolved.jarPath,
+	];
+	const serverEnv = {
+		...process.env,
+		JAVALS_TREE_SITTER_DIR: jarDir,
+	};
 	const serverOptions: ServerOptions = {
-		run: { command: javaExe, args, transport: TransportKind.stdio },
-		debug: { command: javaExe, args, transport: TransportKind.stdio },
+		run: { command: javaExe, args, options: { env: serverEnv }, transport: TransportKind.stdio },
+		debug: { command: javaExe, args, options: { env: serverEnv }, transport: TransportKind.stdio },
 	};
 
 	const clientOptions: LanguageClientOptions = {

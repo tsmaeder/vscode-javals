@@ -7,6 +7,12 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 ## [0.2.5]
 - Added Gradle project importing with the bundled Gradle extractor
 - Updated Maven project importing to use the separately maintained Maven extractor
+- Added Kotlin source indexing so `.kt` files are watched and indexed for Java type resolution
+- Indexed compile-time constant fields with folded values so constant references resolve correctly
+- Indexed private nested types as stubs so they remain resolvable from the index
+- Preserved existing `mbt.json` when an importer run finds no fragments
+- Fixed source-jar lookup for self-attached dependencies
+- Changed indexing order to JDK, then project sources, then dependency jars for faster navigation in source
 
 ## [0.2.4]
 - Added document symbol support (outline / breadcrumbs)

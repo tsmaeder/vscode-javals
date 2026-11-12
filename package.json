@@ -73,7 +73,7 @@
             "type": "string"
           },
           "default": [],
-          "description": "Extra JVM arguments appended after the required --add-exports/--add-opens flags."
+          "description": "Extra JVM arguments appended after the required --enable-native-access / --add-exports / --add-opens flags. The extension also sets -Djavals.treeSitter.dir to the directory containing java-ls.jar so tree-sitter natives can be found."
         },
         "javals.debug": {
           "type": "boolean",
