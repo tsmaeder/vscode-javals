@@ -56,7 +56,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 			await restartClient(context);
 		}),
 		vscode.workspace.onDidChangeConfiguration((event) => {
-			if (!client || !event.affectsConfiguration('javals.references')) {
+			if (
+				!client
+				|| (
+					!event.affectsConfiguration('javals.references')
+					&& !event.affectsConfiguration('javals.workspaceSymbolCap')
+				)
+			) {
 				return;
 			}
 			const config = vscode.workspace.getConfiguration('javals');
@@ -64,6 +70,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 				settings: {
 					javals: {
 						references: referencesOptions(config),
+						workspaceSymbolCap: config.get<number>('workspaceSymbolCap', 0),
 					},
 				},
 			});
@@ -149,6 +156,7 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 			indexClassFileContents: config.get<boolean>('indexClassFileContents', true),
 			prunedSourceIndexing: config.get<boolean>('prunedSourceIndexing', true),
 			identifierIndex: config.get<'bloom' | 'inverted'>('identifierIndex', 'bloom'),
+			workspaceSymbolCap: config.get<number>('workspaceSymbolCap', 0),
 			references: referencesOptions(config),
 			backend: {
 				sourceIndexer: config.get<'javac' | 'ecj' | 'turbine'>('backend.sourceIndexer', 'turbine'),

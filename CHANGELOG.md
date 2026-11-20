@@ -5,6 +5,7 @@ All notable changes to the "vscode-javals" extension will be documented in this 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
 ## [0.2.5]
+- Added `javals.workspaceSymbolCap` to cap workspace symbol results (hot-reloaded)
 - Added Gradle project importing with the bundled Gradle extractor
 - Updated Maven project importing to use the separately maintained Maven extractor
 - Added Kotlin source indexing so `.kt` files are watched and indexed for Java type resolution

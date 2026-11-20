@@ -107,6 +107,11 @@
           "default": false,
           "description": "When finding references, also search JDK sources (src.zip). Workspace sources are always searched. Applied on the next configuration change (no restart)."
         },
+        "javals.workspaceSymbolCap": {
+          "type": "number",
+          "default": 200,
+          "description": "Max symbols returned by workspace symbol search. Values ≤ 0 mean uncapped. Applied on the next configuration change (no restart)."
+        },
         "javals.identifierIndex": {
           "type": "string",
           "enum": [
