@@ -148,6 +148,7 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 		initializationOptions: {
 			indexClassFileContents: config.get<boolean>('indexClassFileContents', true),
 			prunedSourceIndexing: config.get<boolean>('prunedSourceIndexing', true),
+			identifierIndex: config.get<'bloom' | 'inverted'>('identifierIndex', 'bloom'),
 			references: referencesOptions(config),
 			backend: {
 				sourceIndexer: config.get<'javac' | 'ecj' | 'turbine'>('backend.sourceIndexer', 'turbine'),

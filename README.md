@@ -89,6 +89,7 @@ JAVALS_DEV_PROJECT=../some/other/path npm run sync-server
 | `javals.trace.server` | `off` | LSP trace level |
 | `javals.references.inJars` | `false` | Also search dependency sources jars when finding references |
 | `javals.references.inJdk` | `false` | Also search JDK sources when finding references |
+| `javals.identifierIndex` | `bloom` | `bloom` / `inverted` — identifier store for find-references and subtype candidates (restart required) |
 | `javals.backend.sourceIndexer` | `turbine` | `javac` / `ecj` / `turbine` — compiler used when indexing sources |
 | `javals.backend.classIndexer` | `turbine` | `asm` / `turbine` — class-file reader for jars / JRT |
 | `javals.backend.compiler` | `ecj` | `javac` / `ecj` — compiler used for analysis |

@@ -107,6 +107,19 @@
           "default": false,
           "description": "When finding references, also search JDK sources (src.zip). Workspace sources are always searched. Applied on the next configuration change (no restart)."
         },
+        "javals.identifierIndex": {
+          "type": "string",
+          "enum": [
+            "bloom",
+            "inverted"
+          ],
+          "enumDescriptions": [
+            "Per-resource bloom filters; candidate lookup may include false positives (default).",
+            "Exact inverted postings from simple name to resources."
+          ],
+          "default": "bloom",
+          "description": "How per-resource identifier names are stored for find-references and subtype candidate lookup. Applied on language server restart."
+        },
         "javals.backend.sourceIndexer": {
           "type": "string",
           "enum": [
