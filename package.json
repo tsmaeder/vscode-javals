@@ -37,6 +37,14 @@
       {
         "command": "javals.showOutputChannel",
         "title": "JavaLS: Show Output Channel"
+      },
+      {
+        "command": "javals.startIndexServers",
+        "title": "JavaLS: Start Index Servers"
+      },
+      {
+        "command": "javals.stopIndexServers",
+        "title": "JavaLS: Stop Index Servers"
       }
     ],
     "configuration": {
@@ -177,6 +185,61 @@
             "gradle": "gradle-extractor.jar"
           },
           "markdownDescription": "Map of **arbitrary** build-system id → importer script (jar path or shell command). Every entry is run at workspace init; the id becomes the fragment suffix (`.javals/mbt.json.<id>`). Relative jar paths and the process working directory for shell commands resolve against the **java-ls install directory** (folder containing `java-ls.jar`, typically the extension's `server/`). Absolute paths are used as-is. Default seeds `maven` → `maven-extractor.jar` and `gradle` → `gradle-extractor.jar` (both bundled). Add other ids to run additional importers. Applied on language server restart (re-import)."
+        },
+        "javals.indexServers": {
+          "type": "array",
+          "default": [
+            {
+              "id": "deps",
+              "bind": "127.0.0.1:9741",
+              "roles": [
+                "maven",
+                "jdk"
+              ]
+            }
+          ],
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Logical id for the index server process (also passed as --id)."
+              },
+              "bind": {
+                "type": "string",
+                "default": "127.0.0.1:9741",
+                "description": "host:port to bind. Use a fixed port so the process can outlive the IDE and be rediscovered by TCP probe. Port 0 requests an ephemeral port."
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [
+                  "maven",
+                  "jdk"
+                ],
+                "description": "Policy role tags (e.g. maven, jdk). One server may list several so a single endpoint matches multiple maven-jdk routing keys."
+              }
+            }
+          },
+          "markdownDescription": "Index server processes to start via **JavaLS: Start Index Servers**. Default seeds one shared `deps` server on `127.0.0.1:9741` with roles `maven` and `jdk`. Processes outlive the IDE; Start probes the bind and reuses an already-running server when reachable."
+        },
+        "javals.delegationPolicy": {
+          "type": "string",
+          "enum": [
+            "local",
+            "maven-jdk"
+          ],
+          "enumDescriptions": [
+            "Index everything in-process (ignore remote shards for routing).",
+            "Route Maven-repo jars to a server with role/id maven, and JRT/JDK sources to jdk (one descriptor may list both roles)."
+          ],
+          "default": "maven-jdk",
+          "description": "How the language server routes indexing to remote index servers. Applied when index servers are attached (Start command or auto-reattach on LS start)."
         },
         "javals.maven.generatedSourceRules": {
           "type": "array",

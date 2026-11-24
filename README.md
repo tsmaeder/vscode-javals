@@ -96,6 +96,43 @@ JAVALS_DEV_PROJECT=../some/other/path npm run sync-server
 | `javals.backend.compiler` | `ecj` | `javac` / `ecj` — compiler used for analysis |
 | `javals.importers` | `{ "maven": "maven-extractor.jar", "gradle": "gradle-extractor.jar" }` | Map of arbitrary build-system id → importer script. Every entry runs at init. Relative paths resolve against the java-ls install directory. See [Import process](#import-process). |
 | `javals.maven.generatedSourceRules` | `[]` | Extra Maven generated-source rules, or disable built-ins with `enabled: false` (restart required). See [Import process](#import-process). |
+| `javals.indexServers` | `[{ "id": "deps", "bind": "127.0.0.1:9741", "roles": ["maven", "jdk"] }]` | Index server processes for **Start Index Servers**. See [Index servers](#index-servers). |
+| `javals.delegationPolicy` | `maven-jdk` | `local` / `maven-jdk` — how the LS routes indexing to remote shards when attached. |
+
+## Index servers
+
+java-ls can delegate Maven-repo jars and JDK/JRT indexing to a standalone TCP index server
+(`IndexServerMain` inside `java-ls.jar`). The extension manages those processes separately from
+the language server:
+
+1. Configure servers in `javals.indexServers` (default: one shared `deps` process on
+   `127.0.0.1:9741` with roles `maven` and `jdk`) and `javals.delegationPolicy` (`maven-jdk`).
+2. Run **JavaLS: Start Index Servers**. For each entry the extension TCP-probes `bind`; if
+   something is already listening it reuses that endpoint, otherwise it spawns
+   `IndexServerMain --bind … --id …` (detached so the JVM **outlives the IDE**).
+3. The language server is restarted with `initializationOptions.indexServers` /
+   `delegationPolicy` (one descriptor per preference entry, including multi-role `roles`).
+4. On later LS starts, if a configured non-ephemeral bind is still reachable, the extension
+   reattaches automatically (no need to run Start again after reopening the IDE).
+5. **JavaLS: Stop Index Servers** kills processes spawned in this session (orphans left from a
+   previous IDE session cannot be killed — stop them manually) and restarts the LS without shards.
+
+Example preference (same as the default):
+
+```json
+{
+  "javals.indexServers": [
+    {
+      "id": "deps",
+      "bind": "127.0.0.1:9741",
+      "roles": ["maven", "jdk"]
+    }
+  ],
+  "javals.delegationPolicy": "maven-jdk"
+}
+```
+
+Use a fixed bind port (not `0`) so a surviving process can be rediscovered after the IDE exits.
 
 ## Import process
 
@@ -188,3 +225,5 @@ Example:
 
 - **JavaLS: Restart Language Server** (`javals.restartServer`)
 - **JavaLS: Show Output Channel** (`javals.showOutputChannel`)
+- **JavaLS: Start Index Servers** (`javals.startIndexServers`) — probe or spawn configured index servers, then restart the LS with shards attached
+- **JavaLS: Stop Index Servers** (`javals.stopIndexServers`) — stop in-session index server processes and restart the LS without shards
