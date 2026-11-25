@@ -163,11 +163,20 @@ async function startIndexServersCommand(context: vscode.ExtensionContext): Promi
 }
 
 async function stopIndexServersCommand(context: vscode.ExtensionContext): Promise<void> {
-	stopIndexServers(attachedIndexServers, outputChannel);
+	const config = vscode.workspace.getConfiguration('javals');
+	const targets = attachedIndexServers.length > 0
+		? attachedIndexServers
+		: await probeConfiguredIndexServers(readIndexServerPreferences(config), outputChannel);
+
+	await stopIndexServers(targets, outputChannel);
 	attachedIndexServers = [];
 	skipIndexServerAttach = true;
 	await restartClient(context);
-	void vscode.window.showInformationMessage('JavaLS: index servers detached (in-session processes stopped when known).');
+	void vscode.window.showInformationMessage(
+		targets.length > 0
+			? `JavaLS: stopped ${targets.length} index server(s).`
+			: 'JavaLS: no index servers were running.',
+	);
 }
 
 async function startClient(context: vscode.ExtensionContext): Promise<void> {

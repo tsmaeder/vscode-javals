@@ -6,9 +6,12 @@
  *
  * SPDX-License-Identifier: MIT
  */
-import { ChildProcess, spawn } from 'child_process';
+import { ChildProcess, execFile, spawn } from 'child_process';
 import * as net from 'net';
+import { promisify } from 'util';
 import * as vscode from 'vscode';
+
+const execFileAsync = promisify(execFile);
 
 const INDEX_SERVER_MAIN = 'ch.castleridge.javals.indexing.cli.IndexServerMain';
 const DEFAULT_BIND = '127.0.0.1:9741';
@@ -32,7 +35,7 @@ export interface ResolvedIndexServer {
 	id: string;
 	endpoint: string;
 	roles: string[];
-	/** Present only when this extension session spawned the process. */
+	/** Present when this extension session spawned the process (used as a PID hint on Stop). */
 	child?: ChildProcess;
 }
 
@@ -146,30 +149,138 @@ export async function ensureIndexServers(
 	return resolved;
 }
 
-export function stopIndexServers(
+/**
+ * Stop index-server JVMs for the given endpoints.
+ * Prefer the in-session child PID when known; otherwise resolve the listener PID
+ * from the bound port so reattached / orphaned processes can still be killed.
+ */
+export async function stopIndexServers(
 	servers: ResolvedIndexServer[],
 	outputChannel?: vscode.OutputChannel,
-): void {
+): Promise<void> {
 	for (const server of servers) {
-		if (!server.child) {
-			outputChannel?.appendLine(
-				`[javals] index server id=${server.id} at ${server.endpoint} was not spawned by this session; ` +
-					`Stop cannot kill an orphaned JVM — terminate it manually if needed.`,
-			);
-			continue;
+		await stopOneIndexServer(server, outputChannel);
+	}
+}
+
+async function stopOneIndexServer(
+	server: ResolvedIndexServer,
+	outputChannel?: vscode.OutputChannel,
+): Promise<void> {
+	const pids = new Set<number>();
+	const childPid = server.child?.pid;
+	if (typeof childPid === 'number' && childPid > 0) {
+		pids.add(childPid);
+	}
+
+	const parsed = parseBind(server.endpoint);
+	if (parsed && parsed.port > 0) {
+		const listenerPid = await findListenerPid(parsed.host, parsed.port);
+		if (listenerPid !== undefined) {
+			pids.add(listenerPid);
 		}
+	}
+
+	if (pids.size === 0) {
+		outputChannel?.appendLine(
+			`[javals] index server id=${server.id} at ${server.endpoint} has no process to stop`,
+		);
+		return;
+	}
+
+	for (const pid of pids) {
 		try {
-			const killed = server.child.kill();
+			await killProcessTree(pid, /*asGroup*/ pid === childPid && !!server.child);
 			outputChannel?.appendLine(
-				`[javals] stopped index server id=${server.id} endpoint=${server.endpoint} killed=${killed}`,
+				`[javals] stopped index server id=${server.id} endpoint=${server.endpoint} pid=${pid}`,
 			);
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			outputChannel?.appendLine(
-				`[javals] failed to stop index server id=${server.id}: ${message}`,
+				`[javals] failed to stop index server id=${server.id} pid=${pid}: ${message}`,
 			);
 		}
 	}
+}
+
+/**
+ * Resolve the PID listening on host:port (best-effort; host is matched when present).
+ */
+export async function findListenerPid(host: string, port: number): Promise<number | undefined> {
+	if (process.platform === 'win32') {
+		try {
+			const { stdout } = await execFileAsync('netstat', ['-ano', '-p', 'TCP'], {
+				windowsHide: true,
+				encoding: 'utf8',
+			});
+			const suffix = `:${port}`;
+			for (const line of stdout.split(/\r?\n/)) {
+				if (!/\bLISTENING\b/i.test(line)) {
+					continue;
+				}
+				const parts = line.trim().split(/\s+/);
+				if (parts.length < 5) {
+					continue;
+				}
+				const local = parts[1];
+				const pidText = parts[parts.length - 1];
+				if (!local.endsWith(suffix)) {
+					continue;
+				}
+				if (host && host !== '0.0.0.0' && host !== '::' && host !== '*') {
+					const localHost = local.slice(0, local.length - suffix.length);
+					const normalizedLocal = localHost.replace(/^\[|\]$/g, '');
+					if (normalizedLocal !== host && normalizedLocal !== '0.0.0.0' && normalizedLocal !== '::') {
+						continue;
+					}
+				}
+				const pid = Number(pidText);
+				if (Number.isInteger(pid) && pid > 0) {
+					return pid;
+				}
+			}
+		} catch {
+			// netstat unavailable or failed.
+		}
+		return undefined;
+	}
+
+	try {
+		const { stdout } = await execFileAsync(
+			'lsof',
+			['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'],
+			{ encoding: 'utf8' },
+		);
+		for (const token of stdout.trim().split(/\s+/)) {
+			const pid = Number(token);
+			if (Number.isInteger(pid) && pid > 0) {
+				return pid;
+			}
+		}
+	} catch {
+		// lsof missing or nothing listening.
+	}
+	return undefined;
+}
+
+async function killProcessTree(pid: number, asGroup: boolean): Promise<void> {
+	if (process.platform === 'win32') {
+		await execFileAsync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+			windowsHide: true,
+			encoding: 'utf8',
+		});
+		return;
+	}
+
+	if (asGroup) {
+		try {
+			process.kill(-pid, 'SIGTERM');
+			return;
+		} catch {
+			// Not a process-group leader; fall through to a direct kill.
+		}
+	}
+	process.kill(pid, 'SIGTERM');
 }
 
 export function parseBind(bind: string): { host: string; port: number } | undefined {
