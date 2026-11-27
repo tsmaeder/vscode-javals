@@ -18,15 +18,6 @@ import {
 	TransportKind,
 } from 'vscode-languageclient/node';
 
-import {
-	ensureIndexServers,
-	probeConfiguredIndexServers,
-	probeIndexServer,
-	readIndexServerPreferences,
-	ResolvedIndexServer,
-	stopIndexServers,
-	toInitializationIndexServers,
-} from './indexServers';
 import { resolveServerJar, ServerMode } from './serverResolver';
 
 const JAVAC_JVM_FLAGS: string[] = [
@@ -45,10 +36,6 @@ const JAVAC_JVM_FLAGS: string[] = [
 
 let client: LanguageClient | undefined;
 let outputChannel: vscode.OutputChannel | undefined;
-/** Resolved index servers attached for the current LS session (may include in-session children). */
-let attachedIndexServers: ResolvedIndexServer[] = [];
-/** When true, skip auto-probe on the next LS start (used after Stop). */
-let skipIndexServerAttach = false;
 const JAR_URI_SCHEME = 'jar';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -67,12 +54,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		}),
 		vscode.commands.registerCommand('javals.restartServer', async () => {
 			await restartClient(context);
-		}),
-		vscode.commands.registerCommand('javals.startIndexServers', async () => {
-			await startIndexServersCommand(context);
-		}),
-		vscode.commands.registerCommand('javals.stopIndexServers', async () => {
-			await stopIndexServersCommand(context);
 		}),
 		vscode.workspace.onDidChangeConfiguration((event) => {
 			if (
@@ -104,79 +85,6 @@ export async function deactivate(): Promise<void> {
 		await client.stop();
 		client = undefined;
 	}
-	// Intentionally leave index-server JVMs running so they outlive the IDE.
-	attachedIndexServers = attachedIndexServers.map(({ child: _child, ...rest }) => rest);
-}
-
-async function startIndexServersCommand(context: vscode.ExtensionContext): Promise<void> {
-	const config = vscode.workspace.getConfiguration('javals');
-	const prefs = readIndexServerPreferences(config);
-	if (prefs.length === 0) {
-		void vscode.window.showWarningMessage('JavaLS: no index servers configured in javals.indexServers.');
-		return;
-	}
-
-	let resolvedJar;
-	try {
-		resolvedJar = resolveServerJar({
-			extensionPath: context.extensionPath,
-			mode: config.get<ServerMode>('serverMode', 'auto'),
-			devProjectPath: config.get<string>('devProjectPath', '../java-ls'),
-		});
-	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err);
-		outputChannel?.appendLine(`[javals] ${message}`);
-		void vscode.window.showErrorMessage(`JavaLS: ${message}`);
-		return;
-	}
-
-	const javaExe = resolveJavaExecutable(config.get<string>('javaHome', ''));
-	if (!javaExe) {
-		const hint = 'Set "javals.javaHome" or JAVA_HOME to a Java 17+ installation.';
-		outputChannel?.appendLine(`[javals] ${hint}`);
-		void vscode.window.showErrorMessage(`JavaLS: no Java executable found. ${hint}`);
-		return;
-	}
-
-	const jarDir = path.dirname(resolvedJar.jarPath);
-	try {
-		const ensured = await ensureIndexServers({
-			javaExe,
-			jarPath: resolvedJar.jarPath,
-			jarDir,
-			jvmFlags: JAVAC_JVM_FLAGS,
-			userJvmArgs: config.get<string[]>('jvmArgs', []),
-			servers: prefs,
-			outputChannel,
-		});
-		attachedIndexServers = ensured;
-		skipIndexServerAttach = false;
-		await restartClient(context);
-		void vscode.window.showInformationMessage(
-			`JavaLS: attached ${ensured.length} index server(s).`,
-		);
-	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err);
-		outputChannel?.appendLine(`[javals] failed to start index servers: ${message}`);
-		void vscode.window.showErrorMessage(`JavaLS: failed to start index servers: ${message}`);
-	}
-}
-
-async function stopIndexServersCommand(context: vscode.ExtensionContext): Promise<void> {
-	const config = vscode.workspace.getConfiguration('javals');
-	const targets = attachedIndexServers.length > 0
-		? attachedIndexServers
-		: await probeConfiguredIndexServers(readIndexServerPreferences(config), outputChannel);
-
-	await stopIndexServers(targets, outputChannel);
-	attachedIndexServers = [];
-	skipIndexServerAttach = true;
-	await restartClient(context);
-	void vscode.window.showInformationMessage(
-		targets.length > 0
-			? `JavaLS: stopped ${targets.length} index server(s).`
-			: 'JavaLS: no index servers were running.',
-	);
 }
 
 async function startClient(context: vscode.ExtensionContext): Promise<void> {
@@ -240,7 +148,6 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 		debug: { command: javaExe, args, options: { env: serverEnv }, transport: TransportKind.stdio },
 	};
 
-	const indexServersForInit = await resolveIndexServersForInit(config);
 	const initializationOptions: Record<string, unknown> = {
 		indexClassFileContents: config.get<boolean>('indexClassFileContents', true),
 		prunedSourceIndexing: config.get<boolean>('prunedSourceIndexing', true),
@@ -261,15 +168,6 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 		},
 	};
 
-	if (indexServersForInit.length > 0) {
-		initializationOptions.indexServers = toInitializationIndexServers(indexServersForInit);
-		initializationOptions.delegationPolicy = config.get<'local' | 'maven-jdk'>('delegationPolicy', 'maven-jdk');
-		outputChannel?.appendLine(
-			`[javals] attaching ${indexServersForInit.length} index server(s) ` +
-				`(policy=${initializationOptions.delegationPolicy})`,
-		);
-	}
-
 	const clientOptions: LanguageClientOptions = {
 		documentSelector: [{ scheme: 'file', language: 'java' },
 			{ scheme: 'jar', language: 'java' }],
@@ -286,47 +184,6 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 		outputChannel?.appendLine(`[javals] failed to start: ${message}`);
 		void vscode.window.showErrorMessage(`JavaLS failed to start: ${message}`);
 	}
-}
-
-/**
- * Prefer endpoints already resolved this session (e.g. after Start).
- * Otherwise probe preference binds so a surviving JVM is reattached on LS start.
- */
-async function resolveIndexServersForInit(
-	config: vscode.WorkspaceConfiguration,
-): Promise<ResolvedIndexServer[]> {
-	if (skipIndexServerAttach) {
-		return [];
-	}
-
-	if (attachedIndexServers.length > 0) {
-		const stillUp: ResolvedIndexServer[] = [];
-		for (const server of attachedIndexServers) {
-			const colon = server.endpoint.lastIndexOf(':');
-			if (colon < 0) {
-				continue;
-			}
-			const host = server.endpoint.slice(0, colon);
-			const port = Number(server.endpoint.slice(colon + 1));
-			if (!Number.isInteger(port) || port <= 0) {
-				continue;
-			}
-			if (await probeIndexServer(host, port)) {
-				stillUp.push(server);
-			} else {
-				outputChannel?.appendLine(
-					`[javals] index server id=${server.id} at ${server.endpoint} is no longer reachable`,
-				);
-			}
-		}
-		attachedIndexServers = stillUp;
-		return stillUp;
-	}
-
-	const prefs = readIndexServerPreferences(config);
-	const probed = await probeConfiguredIndexServers(prefs, outputChannel);
-	attachedIndexServers = probed;
-	return probed;
 }
 
 async function restartClient(context: vscode.ExtensionContext): Promise<void> {
