@@ -152,6 +152,7 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 		indexClassFileContents: config.get<boolean>('indexClassFileContents', true),
 		prunedSourceIndexing: config.get<boolean>('prunedSourceIndexing', true),
 		identifierIndex: config.get<'bloom' | 'inverted'>('identifierIndex', 'bloom'),
+		indexCache: config.get<boolean>('indexCache', true),
 		workspaceSymbolCap: config.get<number>('workspaceSymbolCap', 0),
 		references: referencesOptions(config),
 		backend: {
