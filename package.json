@@ -125,6 +125,11 @@
           "default": "bloom",
           "description": "How per-resource identifier names are stored for find-references and subtype candidate lookup. Applied on language server restart."
         },
+        "javals.indexCache": {
+          "type": "boolean",
+          "default": true,
+          "description": "Cache indexed dependency jars and JDK modules on disk under ~/.javals/index-cache to speed up later startups. Applied on language server restart."
+        },
         "javals.backend.sourceIndexer": {
           "type": "string",
           "enum": [
