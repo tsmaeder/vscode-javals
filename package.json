@@ -7,7 +7,7 @@
     "type": "git",
     "url": "https://github.com/tsmaeder/vscode-javals"
   },
-  "version": "0.2.5",
+  "version": "0.2.6",
   "license": "MIT",
   "engines": {
     "vscode": "^1.85.0"
@@ -37,6 +37,19 @@
       {
         "command": "javals.showOutputChannel",
         "title": "JavaLS: Show Output Channel"
+      }
+    ],
+    "chatSkills": [
+      {
+        "path": "./cursor-plugins/javals/skills/javals-mcp/SKILL.md",
+        "when": "config.javals.mcp.enabled"
+      }
+    ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "javals.mcp",
+        "label": "JavaLS",
+        "when": "config.javals.mcp.enabled"
       }
     ],
     "configuration": {
@@ -111,6 +124,11 @@
           "type": "number",
           "default": 200,
           "description": "Max symbols returned by workspace symbol search. Values ≤ 0 mean uncapped. Applied on the next configuration change (no restart)."
+        },
+        "javals.mcp.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Start a localhost MCP endpoint on the language server so IDE agents can query the Java index. Applied on language server restart."
         },
         "javals.identifierIndex": {
           "type": "string",

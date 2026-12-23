@@ -36,7 +36,17 @@ const JAVAC_JVM_FLAGS: string[] = [
 
 let client: LanguageClient | undefined;
 let outputChannel: vscode.OutputChannel | undefined;
+let skillPluginPath: string | undefined;
+let vscodeMcpEndpoint: { url: string; token: string } | undefined;
+let mcpDefinitionsChanged: vscode.EventEmitter<void> | undefined;
 const JAR_URI_SCHEME = 'jar';
+const MCP_SERVER_NAME = 'java-ls';
+const MCP_PROVIDER_ID = 'javals.mcp';
+
+interface McpEndpointParams {
+	url?: string;
+	token?: string;
+}
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
 	outputChannel = vscode.window.createOutputChannel('JavaLS');
@@ -48,6 +58,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		),
 	);
 
+	registerSkillPlugin(context);
+	registerVsCodeMcpProvider(context);
+
 	context.subscriptions.push(
 		vscode.commands.registerCommand('javals.showOutputChannel', () => {
 			outputChannel?.show(true);
@@ -56,6 +69,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 			await restartClient(context);
 		}),
 		vscode.workspace.onDidChangeConfiguration((event) => {
+			if (event.affectsConfiguration('javals.mcp.enabled')) {
+				void restartClient(context);
+				return;
+			}
 			if (
 				!client
 				|| (
@@ -81,6 +98,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 }
 
 export async function deactivate(): Promise<void> {
+	unregisterMcpServer();
+	unregisterSkillPlugin();
 	if (client) {
 		await client.stop();
 		client = undefined;
@@ -167,6 +186,7 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 		maven: {
 			generatedSourceRules: config.get<object[]>('maven.generatedSourceRules', []),
 		},
+		mcp: config.get<boolean>('mcp.enabled', false),
 	};
 
 	const clientOptions: LanguageClientOptions = {
@@ -177,6 +197,9 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 	};
 
 	client = new LanguageClient('javals', 'JavaLS', serverOptions, clientOptions);
+	client.onNotification('javals/mcpEndpoint', (params: McpEndpointParams) => {
+		registerMcpServer(params);
+	});
 
 	try {
 		await client.start();
@@ -187,7 +210,123 @@ async function startClient(context: vscode.ExtensionContext): Promise<void> {
 	}
 }
 
+function registerMcpServer(params: McpEndpointParams | undefined): void {
+	const url = params?.url;
+	const token = params?.token;
+	if (!url || !token) {
+		outputChannel?.appendLine('[javals] MCP endpoint notification missing url or token');
+		return;
+	}
+
+	const cursorMcp = vscode.cursor?.mcp;
+	if (typeof cursorMcp?.registerServer === 'function') {
+		try {
+			cursorMcp.unregisterServer(MCP_SERVER_NAME);
+		} catch {
+			// First registration has nothing to unregister.
+		}
+		cursorMcp.registerServer({
+			name: MCP_SERVER_NAME,
+			server: mcpServerConnection(url, token),
+		});
+		outputChannel?.appendLine(`[javals] registered MCP server ${MCP_SERVER_NAME} at ${url}`);
+		return;
+	}
+
+	if (mcpDefinitionsChanged) {
+		vscodeMcpEndpoint = { url, token };
+		mcpDefinitionsChanged.fire();
+		outputChannel?.appendLine(`[javals] registered MCP server ${MCP_SERVER_NAME} at ${url}`);
+		return;
+	}
+
+	outputChannel?.appendLine(`[javals] MCP endpoint ready at ${url} (editor MCP registration API unavailable)`);
+}
+
+function unregisterMcpServer(): void {
+	if (vscodeMcpEndpoint) {
+		vscodeMcpEndpoint = undefined;
+		mcpDefinitionsChanged?.fire();
+	}
+	try {
+		vscode.cursor?.mcp?.unregisterServer(MCP_SERVER_NAME);
+	} catch {
+		// Ignore if the editor has no MCP registration API or nothing was registered.
+	}
+}
+
+function registerVsCodeMcpProvider(context: vscode.ExtensionContext): void {
+	if (typeof vscode.cursor?.mcp?.registerServer === 'function') {
+		return;
+	}
+
+	mcpDefinitionsChanged = new vscode.EventEmitter<void>();
+	try {
+		const registration = vscode.lm.registerMcpServerDefinitionProvider(MCP_PROVIDER_ID, {
+			onDidChangeMcpServerDefinitions: mcpDefinitionsChanged.event,
+			provideMcpServerDefinitions: () => vscodeMcpDefinitions(),
+		});
+		context.subscriptions.push(mcpDefinitionsChanged, registration);
+	} catch {
+		mcpDefinitionsChanged.dispose();
+		mcpDefinitionsChanged = undefined;
+	}
+}
+
+function vscodeMcpDefinitions(): vscode.McpHttpServerDefinition[] {
+	if (!vscodeMcpEndpoint) {
+		return [];
+	}
+	const connection = mcpServerConnection(vscodeMcpEndpoint.url, vscodeMcpEndpoint.token);
+	return [
+		new vscode.McpHttpServerDefinition(
+			MCP_SERVER_NAME,
+			vscode.Uri.parse(connection.url),
+			connection.headers,
+		),
+	];
+}
+
+function mcpServerConnection(url: string, token: string): { url: string; headers: Record<string, string> } {
+	const separator = url.includes('?') ? '&' : '?';
+	return {
+		url: `${url}${separator}token=${encodeURIComponent(token)}`,
+		headers: {
+			Authorization: `Bearer ${token}`,
+			'X-Javals-Mcp-Token': token,
+		},
+	};
+}
+
+function registerSkillPlugin(context: vscode.ExtensionContext): void {
+	const plugins = vscode.cursor?.plugins;
+	if (!plugins?.registerPath) {
+		return;
+	}
+	skillPluginPath = path.join(context.extensionPath, 'cursor-plugins');
+	try {
+		plugins.registerPath(skillPluginPath);
+		outputChannel?.appendLine(`[javals] registered skill plugin path ${skillPluginPath}`);
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		outputChannel?.appendLine(`[javals] failed to register skill plugin path: ${message}`);
+	}
+}
+
+function unregisterSkillPlugin(): void {
+	if (!skillPluginPath) {
+		return;
+	}
+	try {
+		vscode.cursor?.plugins?.unregisterPath(skillPluginPath);
+	} catch {
+		// Ignore if the editor has no plugin registration API.
+	}
+	skillPluginPath = undefined;
+}
+
 async function restartClient(context: vscode.ExtensionContext): Promise<void> {
+	unregisterMcpServer();
 	if (client) {
 		try {
 			await client.stop();

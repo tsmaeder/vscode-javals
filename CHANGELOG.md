@@ -4,6 +4,9 @@ All notable changes to the "vscode-javals" extension will be documented in this 
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [Unreleased]
+- Contributed the JavaLS MCP skill to VS Code Copilot Chat, and registered the MCP server with the VS Code MCP provider API
+
 ## [0.2.5]
 - Added `javals.workspaceSymbolCap` to cap workspace symbol results (hot-reloaded)
 - Added Gradle project importing with the bundled Gradle extractor

@@ -91,6 +91,7 @@ JAVALS_DEV_PROJECT=../some/other/path npm run sync-server
 | `javals.references.inJdk` | `false` | Also search JDK sources when finding references |
 | `javals.workspaceSymbolCap` | `0` | Max symbols from workspace symbol search; `≤ 0` means uncapped (no restart) |
 | `javals.identifierIndex` | `bloom` | `bloom` / `inverted` — identifier store for find-references and subtype candidates (restart required) |
+| `javals.mcp.enabled` | `false` | Start a localhost MCP endpoint on the language server and register it with the editor so IDE agents can query the Java index (restart required). When enabled, the server uses the inverted identifier index. The extension also contributes a short skill that tells agents to prefer `java_search`, `java_type`, and `java_references` over grep. Cursor loads the skill through its plugin API; VS Code Copilot Chat loads it through the `chatSkills` contribution point. |
 | `javals.indexCache` | `true` | Persist indexed dependency jars / JDK modules under `~/.javals/index-cache` (restart required) |
 | `javals.backend.sourceIndexer` | `turbine` | `javac` / `ecj` / `turbine` — compiler used when indexing sources |
 | `javals.backend.classIndexer` | `turbine` | `asm` / `turbine` — class-file reader for jars / JRT |
